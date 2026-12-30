@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Список покупок</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-title" content="Покупки">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#260912;--soft:#7a4a57;--line:#f0dce1;--red:#a3123a;--ok:#a3123a}
+@media(prefers-color-scheme:dark){:root{--bg:#1b0a10;--ink:#fbeaee;--soft:#cf9dab;--line:#3b1a24;--red:#8c1033;--ok:#ff7f9f}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 system-ui,-apple-system,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--ok);outline-offset:-3px}
+header{position:sticky;top:0;z-index:2;background:var(--red);color:#fff;padding:12px max(16px,calc(50vw - 320px)) 12px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+h1{font-size:23px;line-height:1.1;margin:0}#left{font-weight:500;white-space:nowrap;font-size:16px}
+#track{height:7px;border-radius:4px;background:#ffffff40;margin:10px 0;overflow:hidden}
+#bar{display:block;height:100%;width:0;background:#fff;transition:width .25s}
+#who{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#who button{min-height:44px;border:0;border-radius:10px;background:#ffffff26;color:#fff;font-weight:500}
+#who button[aria-pressed=true]{background:#fff;color:#a3123a}
+main{max-width:640px;margin:auto;padding:0 0 48px}
+h2{font-size:20px;margin:24px 16px 4px;color:var(--ok)}
+.row{display:flex;border-bottom:1px solid var(--line)}
+.tick{flex:1;display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 8px 8px 16px;background:none;border:0;text-align:start;overflow-wrap:anywhere}
+.tick i{flex:none;width:28px;height:28px;border:2px solid var(--soft);border-radius:8px;display:grid;place-items:center}
+.tick small{display:block;font-size:14px;color:var(--soft)}
+.tick[aria-checked=true] i{background:var(--red);border-color:var(--red)}
+.tick[aria-checked=true] i::after{content:"";width:7px;height:13px;border:solid #fff;border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}
+.tick[aria-checked=true] b{text-decoration:line-through;color:var(--soft)}
+.tick b{font-weight:400}
+.del{flex:none;width:52px;background:none;border:0;color:var(--soft);font-size:24px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:16px 16px 0}
+#name{grid-column:1/-1}
+input,select{height:48px;font-size:16px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;width:100%}
+form button{grid-column:1/-1;min-height:48px;border:0;border-radius:10px;background:var(--red);color:#fff;font-weight:500}
+#note{font-size:14px;color:var(--soft);margin:18px 16px 0}
+.err{background:#5a0a20;color:#fff;margin:0;padding:8px 16px;font-size:14px;text-align:center}
+</style></head><body>
+<header><div class="top"><h1>Список покупок</h1><span id="left"></span></div><div id="track"><i id="bar"></i></div>
+<div id="who"><button data-w="" aria-pressed="true">Все</button><button data-w="m" aria-pressed="false">Миша</button><button data-w="p" aria-pressed="false">Родители</button></div></header>
+<p class="err" id="err" hidden></p>
+<main><div id="list"></div>
+<h2>Добавить продукт</h2>
+<form id="add"><input id="name" placeholder="Название" aria-label="Название" autocomplete="off" maxlength="80"><select id="cat" aria-label="Категория"></select><select id="for" aria-label="Для кого"><option value="m">Миша</option><option value="b">Миша + родители</option><option value="p">Родители</option></select><button>Добавить</button></form>
+<p id="note">Список общий: отметки видят все, у кого есть ссылка.</p></main>
+<script>{
+const URL_='https://josmxeasjzexjxhkgrcw.supabase.co/rest/v1/rpc/',PUB='sb_publishable_zqITK4occ8ie9mRmqUQJlg_N__JR29r';
+const CATS=[['v','Овощи, фрукты, зелень'],['m','Мясо и рыба'],['d','Молочное и яйца'],['c','Консервы и соусы'],['s','Сладкое и бакалея'],['p','Специи'],['n','Напитки'],['h','Для дома']];
+const WHO={m:'Миша',b:'Миша + родители',p:'Родители'},ORD={m:0,b:1,p:2};
+const $=i=>document.getElementById(i);
+const ls={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+let key=location.hash.slice(1);if(/^[a-f0-9]{32}$/.test(key))ls.set('pk-key',key);else key=ls.get('pk-key')||'';
+let items={},queue=[],since=null,filter=ls.get('pk-who')||'',timer,busy=false;
+try{const o=JSON.parse(ls.get('pk-'+key)||'{}');items=o.items||{};queue=o.queue||[]}catch{}
+const keep=()=>ls.set('pk-'+key,JSON.stringify({items,queue}));
+const rpc=async(f,b)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);try{const r=await fetch(URL_+f,{method:'POST',signal:c.signal,headers:{apikey:PUB,'Content-Type':'application/json'},body:JSON.stringify({k:key,...b})});if(!r.ok){const e=new Error(r.status);e.status=r.status;throw e}return await r.json()}finally{clearTimeout(t)}};
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const vis=()=>Object.values(items).filter(x=>!x.gone&&(!filter||x.who===filter||x.who==='b')).sort((a,b)=>ORD[a.who]-ORD[b.who]||a.sort-b.sort);
+function count(){const a=vis(),d=a.filter(x=>x.done).length;$('left').textContent=!a.length?'':d===a.length?'Всё куплено':`Осталось ${a.length-d} из ${a.length}`;$('bar').style.width=(a.length?d/a.length*100:0)+'%'}
+function row(x){const r=el('div','row'),b=el('button','tick'),s=el('span');b.type='button';b.dataset.id=x.id;b.setAttribute('role','checkbox');b.setAttribute('aria-checked',!!x.done);
+ s.append(el('b','',x.name),el('small','',WHO[x.who]+(x.qty?' · '+x.qty:'')));b.append(el('i'),s);
+ b.onclick=()=>{const v=!items[x.id].done;items[x.id].done=v;b.setAttribute('aria-checked',v);push('shop_set',{item:x.id,is_done:v});count();later()};
+ const k=el('button','del','×');k.type='button';k.setAttribute('aria-label','Удалить: '+x.name);let arm=0;
+ k.onclick=()=>{if(!arm){arm=1;k.textContent='Да?';k.style.fontSize='16px';setTimeout(()=>{arm=0;k.textContent='×';k.style.fontSize=''},2500);return}items[x.id].gone=true;push('shop_set',{item:x.id,is_gone:true});draw()};
+ r.append(b,k);return r}
+function draw(){clearTimeout(timer);timer=0;const a=vis(),f=document.createDocumentFragment();const sec=(t,l)=>{if(l.length){f.append(el('h2','',t));l.forEach(x=>f.append(row(x)))}};
+ CATS.forEach(([c,t])=>sec(t,a.filter(x=>x.cat===c&&!x.done)));sec('Куплено',a.filter(x=>x.done));$('list').replaceChildren(f);count();
+ document.querySelectorAll('#who button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===filter))}
+const later=()=>{clearTimeout(timer);timer=setTimeout(draw,900)};
+const err=t=>{$('err').hidden=!t;$('err').textContent=t||''};
+function push(f,b){queue.push({f,b});keep();sync()}
+async function sync(){if(busy||!key)return;busy=true;try{
+ while(queue.length){const q=queue[0];try{await rpc(q.f,q.b)}catch(e){if(!(e.status>=400&&e.status<500&&e.status!==429&&e.status!==408))throw e}queue.shift();keep()}
+ const r=await rpc('shop_get',{since});if(!r){err('Ссылка неполная. Попроси прислать её целиком.');return}
+ const wait=new Set(queue.map(q=>q.b.item));let ch=false;
+ for(const x of r.items)if(!wait.has(x.id)&&JSON.stringify(items[x.id])!==JSON.stringify(x)){items[x.id]=x;ch=true}
+ since=r.now;if(ch){keep();for(const b of document.querySelectorAll('.tick')){const x=items[b.dataset.id];if(x)b.setAttribute('aria-checked',!!x.done)}count();$('list').childElementCount?later():draw()}err('')
+}catch{err(queue.length?'Нет связи. Отметки отправлю, когда появится интернет.':'Нет связи с общим списком, пробую снова.')}finally{busy=false}}
+CATS.forEach(([c,t])=>{const o=el('option','',t);o.value=c;$('cat').append(o)});
+document.querySelectorAll('#who button').forEach(b=>b.onclick=()=>{filter=b.dataset.w;ls.set('pk-who',filter);draw()});
+$('add').onsubmit=e=>{e.preventDefault();const name=$('name').value.trim();if(!name)return;const id='x'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),who=$('for').value,cat=$('cat').value;
+ items[id]={id,name,qty:'',who,cat,sort:1000,done:false,gone:false};push('shop_add',{item:id,title:name,note:'',person:who,category:cat});$('name').value='';draw()};
+draw();if(!key)err('Открой список по полной ссылке, которую тебе прислали.');sync();
+setInterval(()=>{if(!document.hidden)sync()},3000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});addEventListener('online',sync);
+}</script></body></html>
