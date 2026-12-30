@@ -16,6 +16,7 @@ header{position:sticky;top:0;z-index:2;background:var(--red);color:#fff;padding:
 h1{font-size:23px;line-height:1.1;margin:0}#left{font-weight:500;white-space:nowrap;font-size:16px}
 #track{height:7px;border-radius:4px;background:#ffffff40;margin:10px 0;overflow:hidden}
 #bar{display:block;height:100%;width:0;background:#fff;transition:width .25s}
+[hidden]{display:none!important}
 #who{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 #who button{min-height:44px;border:0;border-radius:10px;background:#ffffff26;color:#fff;font-weight:500}
 #who button[aria-pressed=true]{background:#fff;color:#a3123a}
@@ -38,7 +39,7 @@ form button{grid-column:1/-1;min-height:48px;border:0;border-radius:10px;backgro
 .err{background:#5a0a20;color:#fff;margin:0;padding:8px 16px;font-size:14px;text-align:center}
 </style></head><body>
 <header><div class="top"><h1>Список покупок</h1><span id="left"></span></div><div id="track"><i id="bar"></i></div>
-<div id="who"><button data-w="" aria-pressed="true">Все</button><button data-w="m" aria-pressed="false">Миша</button><button data-w="p" aria-pressed="false">Родители</button></div></header>
+<div id="who" hidden><button data-w="" aria-pressed="true">Все</button><button data-w="m" aria-pressed="false">Миша</button><button data-w="p" aria-pressed="false">Родители</button></div></header>
 <p class="err" id="err" hidden></p>
 <main><div id="list"></div>
 <h2>Добавить продукт</h2>
@@ -57,14 +58,15 @@ const keep=()=>ls.set('pk-'+key,JSON.stringify({items,queue}));
 const rpc=async(f,b)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);try{const r=await fetch(URL_+f,{method:'POST',signal:c.signal,headers:{apikey:PUB,'Content-Type':'application/json'},body:JSON.stringify({k:key,...b})});if(!r.ok){const e=new Error(r.status);e.status=r.status;throw e}return await r.json()}finally{clearTimeout(t)}};
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const vis=()=>Object.values(items).filter(x=>!x.gone&&(!filter||x.who===filter||x.who==='b')).sort((a,b)=>ORD[a.who]-ORD[b.who]||a.sort-b.sort);
+const shared=()=>Object.values(items).some(x=>!x.gone&&x.who!=='m');
 function count(){const a=vis(),d=a.filter(x=>x.done).length;$('left').textContent=!a.length?'':d===a.length?'Всё куплено':`Осталось ${a.length-d} из ${a.length}`;$('bar').style.width=(a.length?d/a.length*100:0)+'%'}
 function row(x){const r=el('div','row'),b=el('button','tick'),s=el('span');b.type='button';b.dataset.id=x.id;b.setAttribute('role','checkbox');b.setAttribute('aria-checked',!!x.done);
- s.append(el('b','',x.name),el('small','',WHO[x.who]+(x.qty?' · '+x.qty:'')));b.append(el('i'),s);
+ const n=[shared()?WHO[x.who]:'',x.qty].filter(Boolean).join(' · ');s.append(el('b','',x.name));if(n)s.append(el('small','',n));b.append(el('i'),s);
  b.onclick=()=>{const v=!items[x.id].done;items[x.id].done=v;b.setAttribute('aria-checked',v);push('shop_set',{item:x.id,is_done:v});count();later()};
  const k=el('button','del','×');k.type='button';k.setAttribute('aria-label','Удалить: '+x.name);let arm=0;
  k.onclick=()=>{if(!arm){arm=1;k.textContent='Да?';k.style.fontSize='16px';setTimeout(()=>{arm=0;k.textContent='×';k.style.fontSize=''},2500);return}items[x.id].gone=true;push('shop_set',{item:x.id,is_gone:true});draw()};
  r.append(b,k);return r}
-function draw(){clearTimeout(timer);timer=0;const a=vis(),f=document.createDocumentFragment();const sec=(t,l)=>{if(l.length){f.append(el('h2','',t));l.forEach(x=>f.append(row(x)))}};
+function draw(){clearTimeout(timer);timer=0;const sh=shared();if(!sh)filter='';$('who').hidden=$('for').hidden=!sh;if(!sh)$('for').value='m';$('cat').style.gridColumn=sh?'':'1/-1';const a=vis(),f=document.createDocumentFragment();const sec=(t,l)=>{if(l.length){f.append(el('h2','',t));l.forEach(x=>f.append(row(x)))}};
  CATS.forEach(([c,t])=>sec(t,a.filter(x=>x.cat===c&&!x.done)));sec('Куплено',a.filter(x=>x.done));$('list').replaceChildren(f);count();
  document.querySelectorAll('#who button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===filter))}
 const later=()=>{clearTimeout(timer);timer=setTimeout(draw,900)};
